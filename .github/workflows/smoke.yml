@@ -1,0 +1,19 @@
+name: smoke-test
+on: [push]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build -d --wait
+      - run: |
+          sleep 20
+          for i in 1 2 3 4 5; do curl -fsS --retry 15 --retry-all-errors --retry-delay 3 localhost:8000/order; done
+          sleep 45
+          docker compose exec -T prometheus wget -qO- 'http://localhost:9090/api/v1/query?query=orders_created_total' | grep orders_created
+          docker compose exec -T prometheus wget -qO- http://tempo:3200/api/search | grep traceID
+          docker compose exec -T prometheus wget -qO- http://loki:3100/loki/api/v1/label/service_name/values | grep orders
+      - if: failure()
+        run: docker compose logs --tail=50
